@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WSS Insurance GPS - Panel de Alertas</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f9; color: #333; margin: 0; padding: 20px; }
+        .header-title { display: flex; align-items: center; justify-content: center; margin-bottom: 20px; color: #1a2533; }
+        .header-title h1 { font-size: 2.5em; margin: 0; }
+        .dashboard-container { display: flex; gap: 20px; justify-content: space-around; margin-bottom: 20px; flex-wrap: wrap; }
+        .dashboard-card { background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; flex-grow: 1; flex-basis: 200px; }
+        .dashboard-card h3 { margin: 0 0 10px 0; color: #6c757d; font-size: 1em; }
+        .dashboard-card p { font-size: 2.2em; font-weight: bold; color: #007bff; margin: 0; }
+        .buque-container, .form-container, .data-container { background-color: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); margin-bottom: 20px; }
+        .buque-container { text-align: center; }
+        .buque-container label { font-weight: bold; font-size: 1.2em; margin-right: 10px; }
+        .buque-container input { padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 1.1em; width: 300px; }
+        .container { display: flex; gap: 30px; flex-wrap: wrap; }
+        .form-container { flex-basis: 350px; flex-grow: 1; }
+        .data-container { flex-basis: 600px; flex-grow: 2; }
+        h2 { color: #1a2533; border-bottom: 2px solid #eef2f5; padding-bottom: 10px; }
+        h3 { font-size: 1.2em; }
+        form label { display: block; margin-bottom: 8px; font-weight: 600; }
+        form input, form select, form button, form textarea { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        form textarea { resize: vertical; min-height: 80px; }
+        form button { font-size: 16px; font-weight: bold; border: none; cursor: pointer; transition: background-color 0.3s; color: white; text-align: center; display: inline-block; width: 100%; padding: 12px; }
+        .action-button { font-size: 16px; font-weight: bold; border: none; cursor: pointer; transition: background-color 0.3s; color: white; text-align: center; display: inline-block; margin-bottom: 10px; width: 48%; padding: 12px; box-sizing: border-box; }
+        .button-group { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4%; }
+        #btn-guardar { background-color: #007bff; } #btn-guardar:hover { background-color: #0056b3; }
+        #btn-cancelar { background-color: #6c757d; } #btn-cancelar:hover { background-color: #5a6268; }
+        #btn-exportar-pdf { background-color: #17a2b8; } #btn-exportar-pdf:hover { background-color: #138496; }
+        #btn-limpiar-todo { background-color: #dc3545; } #btn-limpiar-todo:hover { background-color: #c82333; }
+        .table-scroll-container { max-height: 400px; overflow-y: auto; border: 1px solid #ddd; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; vertical-align: middle; word-break: break-word; font-size: 14px; }
+        th { background-color: #f2f2f2; position: sticky; top: 0; z-index: 1; }
+        .actions-cell button { margin: 2px; padding: 5px 8px; cursor: pointer; border: none; border-radius: 4px; color: white; }
+        .edit-btn { background-color: #ffc107; } .delete-btn { background-color: #dc3545; }
+        .chart-container { margin-top: 30px; }
+        .image-preview { max-width: 80px; cursor: pointer; border-radius: 4px; }
+        .alert-box { border-radius: 8px; margin-top: 20px; padding: 1px 15px 15px 15px; }
+        .alert-box h3 { margin-top: 15px; color: white; border-bottom: 1px solid rgba(255,255,255,0.5); padding-bottom: 10px; }
+        .alert-box table { font-size: 13px; }
+        .alert-box th, .alert-box td { color: white; border-color: rgba(255,255,255,0.3); }
+        .alert-box th { background-color: rgba(0,0,0,0.2); }
+        .alert-velocidad { background-color: #dc3545; } /* Rojo */
+        .alert-demora { background-color: #ffc107; } /* Amarillo */
+        .alert-demora h3, .alert-demora th, .alert-demora td, .alert-demora p { color: #333; border-color: rgba(0,0,0,0.2); }
+        .alert-zona { background-color: #343a40; } /* Negro/Gris oscuro */
+    </style>
+</head>
+<body>
+
+    <div class="header-title"><h1>WSS Insurance GPS</h1></div>
+    <div class="dashboard-container">
+        <div class="dashboard-card"><h3>Vehículos Dentro</h3><p id="card-vehiculos-dentro">0</p></div>
+        <div class="dashboard-card"><h3>Movimientos de Hoy</h3><p id="card-movimientos-hoy">0</p></div>
+        <div class="dashboard-card"><h3>Alerta Frecuente</h3><p id="card-movimiento-frecuente" style="font-size: 1em; padding-top: 15px;">N/A</p></div>
+    </div>
+    <div class="buque-container"><label for="buque-nombre">Nombre del Buque:</label><input type="text" id="buque-nombre" placeholder="Ingrese el nombre del buque..."></div>
+
+    <div class="container">
+        <div class="form-container">
+            <h2>Registrar Movimiento</h2>
+            <form id="registro-form">
+                <input type="hidden" id="edit-index">
+                <label for="tipo">Tipo de Movimiento:</label>
+                <select id="tipo" name="tipo" required>
+                    <option value="">Seleccione...</option>
+                    <optgroup label="Alertas Críticas">
+                        <option value="EXCESO DE VELOCIDAD SPSM">EXCESO DE VELOCIDAD SPSM</option>
+                        <option value="EXCESO DE VELOCIDAD PARTICULARES">EXCESO DE VELOCIDAD PARTICULARES</option>
+                        <option value="PARADA PROLONGADA">PARADA PROLONGADA</option>
+                        <option value="ZONA NO PROGRAMADA">ZONA NO PROGRAMADA</option>
+                    </optgroup>
+                    <optgroup label="Movimientos Generales">
+                        <option value="STOP VEHICULOS SPSM">STOP VEHICULOS SPSM</option>
+                        <option value="Directo">Directo</option>
+                        <option value="Operación Logística">Operación Logística</option>
+                        <option value="Visita Técnica">Visita Técnica</option>
+                        <option value="Mantenimiento">Mantenimiento</option>
+                        <option value="Otro">Otro</option>
+                    </optgroup>
+                </select>
+                <label for="placa">Placa del Vehículo:</label><input type="text" id="placa" name="placa" required placeholder="Ej: ABC-123">
+                <label for="fecha-ingreso">Fecha y Hora del Evento:</label><input type="datetime-local" id="fecha-ingreso" name="fecha-ingreso" required>
+                <label for="fecha-salida">Fecha y Hora de Salida (Opcional):</label><input type="datetime-local" id="fecha-salida" name="fecha-salida">
+                <label for="foto-registro">Foto de Evidencia (Opcional):</label><input type="file" id="foto-registro" name="foto-registro" accept="image/*">
+                <label for="observaciones">Observaciones:</label><textarea id="observaciones" name="observaciones" placeholder="Detalles adicionales..."></textarea>
+                <button type="submit" id="btn-guardar">Guardar Movimiento</button>
+                <button type="button" id="btn-cancelar" style="display:none;">Cancelar Edición</button>
+            </form>
+        </div>
+        <div class="data-container" id="content-to-export">
+            <h2>Panel de Control</h2>
+            <div class="button-group">
+                <button id="btn-exportar-pdf" class="action-button">Exportar a PDF</button>
+                <button id="btn-limpiar-todo" class="action-button">Limpiar Todo</button>
+            </div>
+            
+            <div id="alertas-container">
+                <div class="alert-box alert-velocidad"><h3>🔴 Exceso de Velocidad</h3><div id="tabla-velocidad"></div></div>
+                <div class="alert-box alert-demora"><h3>🟡 Paradas Prolongadas</h3><div id="tabla-demora"></div></div>
+                <div class="alert-box alert-zona"><h3>⚫ Zonas No Programadas</h3><div id="tabla-zona"></div></div>
+            </div>
+
+            <h2 style="margin-top: 40px;">Registro General Completo</h2>
+            <div class="table-scroll-container">
+                <table>
+                    <thead><tr><th>Placa</th><th>Tipo</th><th>Evento</th><th>Salida</th><th>Duración</th><th>Foto</th><th>Observaciones</th><th>Acciones</th></tr></thead>
+                    <tbody id="registros-tabla"></tbody>
+                </table>
+            </div>
+            <div class="chart-container"><canvas id="pie-chart"></canvas></div>
+        </div>
+    </div>
+
+<script>
+    const form = document.getElementById('registro-form');
+    const tablaBody = document.getElementById('registros-tabla');
+    const editIndexInput = document.getElementById('edit-index');
+    const btnGuardar = document.getElementById('btn-guardar');
+    const btnCancelar = document.getElementById('btn-cancelar');
+    const btnExportarPdf = document.getElementById('btn-exportar-pdf');
+    const btnLimpiarTodo = document.getElementById('btn-limpiar-todo');
+    const pieChartCanvas = document.getElementById('pie-chart');
+    const buqueNombreInput = document.getElementById('buque-nombre');
+    const observacionesInput = document.getElementById('observaciones');
+    const fotoRegistroInput = document.getElementById('foto-registro');
+    let registros = [];
+    let myPieChart;
+
+    const actualizarVistaCompleta = () => {
+        renderizarTablas();
+        renderizarGrafico();
+        actualizarDashboard();
+    }
+    
+    function renderizarTablas() {
+        const registrosVelocidad = registros.filter(r => r.tipo.includes('EXCESO DE VELOCIDAD'));
+        const registrosDemora = registros.filter(r => r.tipo === 'PARADA PROLONGADA');
+        const registrosZona = registros.filter(r => r.tipo === 'ZONA NO PROGRAMADA');
+        renderizarTablaAlerta('tabla-velocidad', registrosVelocidad, false); // No mostrar duración
+        renderizarTablaAlerta('tabla-demora', registrosDemora, true); // Sí mostrar duración
+        renderizarTablaAlerta('tabla-zona', registrosZona, false); // No mostrar duración
+        renderizarTablaGeneral();
+    }
+    
+    // --- INICIO: FUNCIÓN MODIFICADA PARA MOSTRAR DURACIÓN ---
+    function renderizarTablaAlerta(containerId, data, mostrarDuracion) {
+        const container = document.getElementById(containerId);
+        if (data.length === 0) {
+            let message = '<p style="color:white; text-align:center; padding: 10px 0;">Sin incidentes de este tipo.</p>';
+            if (containerId === 'tabla-demora') message = '<p style="color:#333; text-align:center; padding: 10px 0;">Sin incidentes de este tipo.</p>';
+            container.innerHTML = message;
+            return;
+        }
+        
+        let headers = '<th>Placa</th><th>Fecha</th>';
+        if (mostrarDuracion) {
+            headers += '<th>Duración</th>';
+        }
+        headers += '<th>Observaciones</th>';
+        
+        let tableHtml = `<table><thead><tr>${headers}</tr></thead><tbody>`;
+
+        data.forEach(r => {
+            let duracionHtml = '';
+            if (mostrarDuracion) {
+                // Si no hay fecha de salida, calcula duración hasta ahora. Si hay, calcula duración total.
+                const fechaFin = r.fechaSalida ? r.fechaSalida : new Date().toISOString();
+                duracionHtml = `<td><b>${calcularDuracion(r.fechaIngreso, fechaFin)}</b></td>`;
+            }
+            tableHtml += `<tr>
+                <td>${r.placa}</td>
+                <td>${new Date(r.fechaIngreso).toLocaleString('es-CO')}</td>
+                ${duracionHtml}
+                <td>${r.observaciones || '---'}</td>
+            </tr>`;
+        });
+        tableHtml += '</tbody></table>';
+        container.innerHTML = tableHtml;
+    }
+    // --- FIN: FUNCIÓN MODIFICADA ---
+    
+    function renderizarTablaGeneral() {
+        tablaBody.innerHTML = '';
+        if (registros.length === 0) {
+            tablaBody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No hay registros.</td></tr>';
+        } else {
+            registros.forEach((registro, index) => {
+                const fotoHtml = registro.fotoBase64 ? `<img src="${registro.fotoBase64}" class="image-preview" onclick="mostrarImagenGrande('${registro.fotoBase64}')">` : 'No hay';
+                const fila = `<tr><td>${registro.placa}</td><td>${registro.tipo}</td><td>${new Date(registro.fechaIngreso).toLocaleString('es-CO')}</td><td>${registro.fechaSalida ? new Date(registro.fechaSalida).toLocaleString('es-CO') : '---'}</td><td><b>${calcularDuracion(registro.fechaIngreso, registro.fechaSalida)}</b></td><td>${fotoHtml}</td><td>${registro.observaciones || '---'}</td><td class="actions-cell"><button class="edit-btn" onclick="editarRegistro(${index})">Editar</button><button class="delete-btn" onclick="eliminarRegistro(${index})">X</button></td></tr>`;
+                tablaBody.innerHTML += fila;
+            });
+        }
+    }
+
+    function actualizarDashboard() {
+        const ahora = new Date(); const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+        const vehiculosDentro = registros.filter(r => !r.fechaSalida).length;
+        const movimientosHoy = registros.filter(r => new Date(r.fechaIngreso) >= inicioHoy).length;
+        const alertas = registros.filter(r => r.tipo.includes('EXCESO') || r.tipo.includes('PARADA') || r.tipo.includes('ZONA'));
+        const conteoAlertas = alertas.reduce((acc, reg) => { acc[reg.tipo] = (acc[reg.tipo] || 0) + 1; return acc; }, {});
+        const alertaFrecuente = Object.keys(conteoAlertas).length > 0 ? Object.keys(conteoAlertas).reduce((a, b) => conteoAlertas[a] > conteoAlertas[b] ? a : b) : "N/A";
+        document.getElementById('card-vehiculos-dentro').innerText = vehiculosDentro;
+        document.getElementById('card-movimientos-hoy').innerText = movimientosHoy;
+        document.getElementById('card-movimiento-frecuente').innerText = alertaFrecuente;
+    }
+    function calcularDuracion(inicio, fin) { if (!inicio || !fin) return "Pendiente"; let diffMs = new Date(fin) - new Date(inicio); if (diffMs < 0) return "Error"; const dias = Math.floor(diffMs / 86400000); diffMs -= dias * 86400000; const horas = Math.floor(diffMs / 3600000); diffMs -= horas * 3600000; const minutos = Math.floor(diffMs / 60000); let duracionStr = ""; if (dias > 0) duracionStr += `${dias}d `; if (horas > 0) duracionStr += `${horas}h `; duracionStr += `${minutos}m`; return duracionStr.trim(); }
+    function mostrarImagenGrande(base64Image) { const newWindow = window.open(); newWindow.document.write(`<img src="${base64Image}" style="max-width:100%; height:auto;">`); newWindow.document.close(); }
+    function guardarEnLocalStorage() { localStorage.setItem('registrosData', JSON.stringify(registros)); localStorage.setItem('buqueNombre', buqueNombreInput.value); }
+    function cargarDesdeLocalStorage() { const dataGuardada = localStorage.getItem('registrosData'); if (dataGuardada) registros = JSON.parse(dataGuardada); buqueNombreInput.value = localStorage.getItem('buqueNombre') || ''; actualizarVistaCompleta(); }
+    const obtenerBase64DeImagen = file => new Promise((resolve, reject) => { if (!file) return resolve(null); const reader = new FileReader(); reader.readAsDataURL(file); reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error); });
+    async function manejarEnvio(event) {
+        event.preventDefault();
+        const editIndex = editIndexInput.value;
+        let fotoBase64 = null;
+        if (fotoRegistroInput.files.length > 0) { fotoBase64 = await obtenerBase64DeImagen(fotoRegistroInput.files[0]); } else if (editIndex !== "") { fotoBase64 = registros[editIndex].fotoBase64; }
+        const nuevoRegistro = { placa: form.placa.value.toUpperCase(), tipo: form.tipo.value, fechaIngreso: form['fecha-ingreso'].value, fechaSalida: form['fecha-salida'].value, fotoBase64: fotoBase64, observaciones: observacionesInput.value };
+        if (editIndex !== "") { registros[editIndex] = nuevoRegistro; } else { registros.push(nuevoRegistro); }
+        cancelarEdicion(); guardarEnLocalStorage(); actualizarVistaCompleta();
+    }
+    function editarRegistro(index) { const registro = registros[index]; form.placa.value = registro.placa; form.tipo.value = registro.tipo; form['fecha-ingreso'].value = registro.fechaIngreso; form['fecha-salida'].value = registro.fechaSalida; observacionesInput.value = registro.observaciones || ''; editIndexInput.value = index; btnGuardar.innerText = 'Actualizar'; btnCancelar.style.display = 'block'; window.scrollTo(0, 0); }
+    function cancelarEdicion() { form.reset(); editIndexInput.value = ''; btnGuardar.innerText = 'Guardar Movimiento'; btnCancelar.style.display = 'none'; fotoRegistroInput.value = null; observacionesInput.value = ''; }
+    function eliminarRegistro(index) { if (confirm(`¿Eliminar el registro para la placa ${registros[index].placa}?`)) { registros.splice(index, 1); guardarEnLocalStorage(); actualizarVistaCompleta(); } }
+    function limpiarTodo() { if (confirm("¿ESTÁS SEGURO DE BORRAR TODOS LOS DATOS?")) { localStorage.removeItem('registrosData'); localStorage.removeItem('buqueNombre'); location.reload(); } }
+    function renderizarGrafico() {
+        const conteoTipos = registros.reduce((acc, reg) => { acc[reg.tipo] = (acc[reg.tipo] || 0) + 1; return acc; }, {});
+        const labels = Object.keys(conteoTipos); const data = Object.values(conteoTipos);
+        if (myPieChart) myPieChart.destroy();
+        if (labels.length > 0) {
+            myPieChart = new Chart(pieChartCanvas, {
+                type: 'pie', data: { labels: labels, datasets: [{ data: data, backgroundColor: ['#ff6384', '#36a2eb', '#ffce56', '#4bc0c0', '#9966ff', '#ff9f40', '#c9cbcf', '#73b764'], }] },
+                options: { animation: false, responsive: true, plugins: { legend: { position: 'top' }, title: { display: true, text: 'Distribución de Movimientos' }, datalabels: { formatter: (value, ctx) => { const total = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0); const percentage = ((value / total) * 100).toFixed(1) + '%'; return `${value} (${percentage})`; }, color: '#fff', font: { weight: 'bold' } } } }, plugins: [ChartDataLabels]
+            });
+        }
+    }
+    function exportarAPDF() {
+        const buque = buqueNombreInput.value;
+        const elementToPrint = document.getElementById('content-to-export').cloneNode(true);
+        const tableContainer = elementToPrint.querySelector('.table-scroll-container');
+        if (tableContainer) {
+            tableContainer.style.maxHeight = 'none'; tableContainer.style.overflowY = 'visible';
+            const table = tableContainer.querySelector('table');
+            table.style.fontSize = '12px'; table.querySelectorAll('th, td').forEach(cell => cell.style.padding = '5px');
+            table.querySelectorAll('tr').forEach(row => { row.deleteCell(7); });
+        }
+        if (myPieChart && myPieChart.canvas) {
+            const pieChartImg = document.createElement('img');
+            pieChartImg.src = myPieChart.toBase64Image();
+            pieChartImg.style.maxWidth = '450px'; pieChartImg.style.display = 'block'; pieChartImg.style.margin = '20px auto';
+            elementToPrint.querySelector('#pie-chart').replaceWith(pieChartImg);
+        }
+        const header = document.createElement('div');
+        header.style.textAlign = 'center'; header.style.marginBottom = '20px';
+        header.innerHTML = `<h1>WSS Insurance GPS</h1><h2>Reporte del Buque: ${buque || 'No especificado'}</h2>`;
+        const containerToPrint = document.createElement('div');
+        containerToPrint.appendChild(header);
+        containerToPrint.appendChild(elementToPrint);
+        const opt = { margin: 10, filename: `Reporte_${buque.replace(/\s/g, '_') || 'Flota'}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true, letterRendering: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' } };
+        html2pdf().from(containerToPrint).set(opt).save();
+    }
+    document.addEventListener('DOMContentLoaded', cargarDesdeLocalStorage);
+    form.addEventListener('submit', manejarEnvio);
+    btnCancelar.addEventListener('click', cancelarEdicion);
+    btnExportarPdf.addEventListener('click', exportarAPDF);
+    buqueNombreInput.addEventListener('input', guardarEnLocalStorage);
+    btnLimpiarTodo.addEventListener('click', limpiarTodo);
+
+    // Actualizar la duración en paradas prolongadas cada minuto
+    setInterval(() => {
+        const registrosDemora = registros.filter(r => r.tipo === 'PARADA PROLONGADA');
+        renderizarTablaAlerta('tabla-demora', registrosDemora, true);
+    }, 60000); // 60000 milisegundos = 1 minuto
+</script>
+</body>
+</html>

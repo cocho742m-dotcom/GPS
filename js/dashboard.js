@@ -1,23 +1,4 @@
-// --- DEBUGGING: GLOBAL ERROR HANDLER ---
-window.onerror = function (msg, url, lineNo, columnNo, error) {
-    const errorDiv = document.createElement('div');
-    errorDiv.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; background: red; color: white; padding: 20px; z-index: 9999; font-size: 16px;';
-    errorDiv.innerHTML = `<h3>¡Error Detectado!</h3><p>${msg}</p><p>Line: ${lineNo}</p>`;
-    document.body.prepend(errorDiv);
-    return false;
-};
-
-// --- SUPABASE CONFIG ---
-const supabaseUrl = 'https://lpommodhgaxevweoacco.supabase.co';
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxwb21tb2RoZ2F4ZXZ3ZW9hY2NvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAxNTk2NTgsImV4cCI6MjA4NTczNTY1OH0.FM7-nMP7jYeGpyPVv27eUoFH2sp9lCBmrjsvlSv8hYU';
-
-if (!window.supabase) {
-    throw new Error("Supabase SDK no cargó. Revisa tu conexión a internet o el archivo dashboard.html");
-}
-
-const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
-
-// --- ELEMENTOS DEL DOM Y VARIABLES GLOBALES ---
+// --- ELEMENTOS DEL DOM ---
 const form = document.getElementById('registro-form');
 const tablaBody = document.getElementById('registros-tabla');
 const editIndexInput = document.getElementById('edit-index');
@@ -26,410 +7,400 @@ const btnCancelar = document.getElementById('btn-cancelar');
 const btnExportarPdf = document.getElementById('btn-exportar-pdf');
 const btnLimpiarTodo = document.getElementById('btn-limpiar-todo');
 const pieChartCanvas = document.getElementById('pie-chart');
+const barChartCanvas = document.getElementById('bar-chart');
 const buqueNombreInput = document.getElementById('buque-nombre');
 const observacionesInput = document.getElementById('observaciones');
 const fotoRegistroInput = document.getElementById('foto-registro');
 const btnLogout = document.getElementById('btn-logout');
 
+// --- VARIABLES GLOBALES ---
 let registros = [];
 let myPieChart;
+let myBarChart;
 let currentUser = null;
+let currentRole = null;
 
-// --- INICIO DE SESIÓN Y CARGA ---
-async function initDashboard() {
-    // Verificar sesión
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    if (!session) {
-        window.location.href = 'login.html';
+// --- SUPABASE CONFIG ---
+const supabaseUrl = 'https://lpommodhgaxevweoacco.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxwb21tb2RoZ2F4ZXZ3ZW9hY2NvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAxNTk2NTgsImV4cCI6MjA4NTczNTY1OH0.FM7-nMP7jYeGpyPVv27eUoFH2sp9lCBmrjsvlSv8hYU';
+const supabaseClient = (window.supabase) ? window.supabase.createClient(supabaseUrl, supabaseKey) : null;
+
+if (!supabaseClient) {
+    alert("Error: No se pudo cargar la librería de Supabase.");
+}
+
+// --- AUTH & INITIALIZATION ---
+async function init() {
+    console.log("Iniciando dashboard...");
+    const statusBar = document.getElementById('status-bar');
+    if (!statusBar) {
+        console.error("No se encontró el elemento 'status-bar'");
         return;
     }
-    currentUser = session.user;
 
-    // Configurar Logout
-    if (btnLogout) {
-        btnLogout.addEventListener('click', async () => {
-            await supabaseClient.auth.signOut();
-            window.location.href = 'login.html';
-        });
-    }
-
-    // Cargar datos
-    await cargarDesdeSupabase();
-
-    // Indicar carga exitosa
-    const statusBar = document.getElementById('status-bar');
-    if (statusBar) {
-        statusBar.style.backgroundColor = '#28a745'; // Green
-        statusBar.style.color = 'white';
-        statusBar.innerText = 'Sistema Conectado y Listo';
-        setTimeout(() => statusBar.style.display = 'none', 3000); // Hide after 3s
-    }
-}
-
-// --- FUNCIONES DE LÓGICA Y VISUALIZACIÓN ---
-const actualizarVistaCompleta = () => { renderizarTabla(); renderizarGrafico(); actualizarDashboard(); }
-
-function actualizarDashboard() {
-    const ahora = new Date(); const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
-    const vehiculosDentro = registros.filter(r => !r.fecha_salida).length;
-    // Ajustar lectura de fecha para formato ISO de supabase
-    const movimientosHoy = registros.filter(r => new Date(r.fecha_ingreso) >= inicioHoy).length;
-    const conteo = registros.reduce((acc, reg) => { acc[reg.tipo] = (acc[reg.tipo] || 0) + 1; return acc; }, {});
-    const movimientoFrecuente = Object.keys(conteo).length > 0 ? Object.keys(conteo).reduce((a, b) => conteo[a] > conteo[b] ? a : b) : "N/A";
-    document.getElementById('card-vehiculos-dentro').innerText = vehiculosDentro;
-    document.getElementById('card-movimientos-hoy').innerText = movimientosHoy;
-    document.getElementById('card-movimiento-frecuente').innerText = movimientoFrecuente;
-}
-
-function calcularDuracion(inicio, fin) {
-    if (!inicio || !fin) return "Pendiente";
-    let diffMs = new Date(fin) - new Date(inicio);
-    if (diffMs < 0) return "Error";
-    const dias = Math.floor(diffMs / 86400000); diffMs -= dias * 86400000;
-    const horas = Math.floor(diffMs / 3600000); diffMs -= horas * 3600000;
-    const minutos = Math.floor(diffMs / 60000);
-    let duracionStr = "";
-    if (dias > 0) duracionStr += `${dias}d `;
-    if (horas > 0) duracionStr += `${horas}h `;
-    duracionStr += `${minutos}m`;
-    return duracionStr.trim();
-}
-
-function renderizarTabla() {
-    tablaBody.innerHTML = '';
-    if (registros.length === 0) {
-        const tr = document.createElement('tr');
-        const td = document.createElement('td');
-        td.colSpan = 8;
-        td.style.textAlign = 'center';
-        td.textContent = 'No hay registros.';
-        tr.appendChild(td);
-        tablaBody.appendChild(tr);
-    } else {
-        const fragment = document.createDocumentFragment();
-        registros.forEach((registro, index) => {
-            const tr = document.createElement('tr');
-
-            // Placa
-            const tdPlaca = document.createElement('td');
-            tdPlaca.textContent = registro.placa;
-            tr.appendChild(tdPlaca);
-
-            // Tipo
-            const tdTipo = document.createElement('td');
-            tdTipo.textContent = registro.tipo;
-            tr.appendChild(tdTipo);
-
-            // Ingreso (Convertir UTC a hora local para mostrar)
-            const tdIngreso = document.createElement('td');
-            tdIngreso.textContent = new Date(registro.fecha_ingreso).toLocaleString('es-CO');
-            tr.appendChild(tdIngreso);
-
-            // Salida
-            const tdSalida = document.createElement('td');
-            tdSalida.textContent = registro.fecha_salida ? new Date(registro.fecha_salida).toLocaleString('es-CO') : '---';
-            tr.appendChild(tdSalida);
-
-            // Duración
-            const tdDuracion = document.createElement('td');
-            const bDuracion = document.createElement('b');
-            bDuracion.textContent = calcularDuracion(registro.fecha_ingreso, registro.fecha_salida);
-            tdDuracion.appendChild(bDuracion);
-            tr.appendChild(tdDuracion);
-
-            // Foto
-            const tdFoto = document.createElement('td');
-            if (registro.foto_base64) {
-                const img = document.createElement('img');
-                img.src = registro.foto_base64;
-                img.className = 'image-preview';
-                tdFoto.appendChild(img);
-            } else {
-                tdFoto.textContent = 'No hay';
-            }
-            tr.appendChild(tdFoto);
-
-            // Observaciones
-            const tdObs = document.createElement('td');
-            tdObs.textContent = registro.observaciones || '---';
-            tr.appendChild(tdObs);
-
-            // Acciones
-            const tdAcciones = document.createElement('td');
-            tdAcciones.className = 'actions-cell';
-
-            const btnEditar = document.createElement('button');
-            btnEditar.className = 'edit-btn';
-            btnEditar.textContent = 'Editar';
-            // Usamos el ID real de base de datos o el indice del array local
-            // Para editar en array local es facil usar indice, al guardar usaremos el registro.id
-            btnEditar.onclick = () => editarRegistro(index);
-            tdAcciones.appendChild(btnEditar);
-
-            const btnEliminar = document.createElement('button');
-            btnEliminar.className = 'delete-btn';
-            btnEliminar.textContent = 'X';
-            btnEliminar.onclick = () => eliminarRegistro(index);
-            tdAcciones.appendChild(btnEliminar);
-
-            tr.appendChild(tdAcciones);
-            fragment.appendChild(tr);
-        });
-        tablaBody.appendChild(fragment);
-    }
-}
-
-async function cargarDesdeSupabase() {
     try {
+        if (!supabaseClient) {
+            throw new Error("La librería de Supabase no está disponible.");
+        }
+
+        // 1. Verificar Sesión
+        const { data: { session }, error: authError } = await supabaseClient.auth.getSession();
+
+        if (authError) throw authError;
+
+        if (!session) {
+            console.warn("No hay sesión activa, redirigiendo...");
+            window.location.href = 'login.html';
+            return;
+        }
+
+        currentUser = session.user;
+        console.log("Sesión activa para:", currentUser.email);
+
+        // 2. Obtener Rol
+        const { data: roleData, error: roleError } = await supabaseClient
+            .from('user_roles')
+            .select('role')
+            .eq('user_id', currentUser.id)
+            .single();
+
+        if (roleError && roleError.code !== 'PGRST116') { // PGRST116 is 'no rows'
+            console.error("Error al obtener el rol:", roleError);
+        }
+
+        if (roleData) {
+            currentRole = roleData.role;
+        } else {
+            console.warn("No se encontró rol, asignando 'viewer' por defecto.");
+            currentRole = 'viewer';
+        }
+
+        console.log("Rol asignado:", currentRole);
+        applyRoleUI();
+
+        // 3. Cargar Datos
+        await cargarDesdeBD();
+
+        // 4. Update Status Bar
+        statusBar.style.background = '#28a745';
+        statusBar.style.color = 'white';
+        statusBar.innerText = 'SISTEMA CARGADO CORRECTAMENTE - ' + (currentRole === 'admin' ? 'MODO ADMINISTRADOR' : 'MODO VISOR');
+
+    } catch (err) {
+        console.error("Error en init:", err);
+        statusBar.style.background = '#dc3545';
+        statusBar.style.color = 'white';
+        statusBar.innerText = 'ERROR CRÍTICO: ' + err.message;
+    }
+}
+
+function applyRoleUI() {
+    const isViewer = currentRole === 'viewer';
+    if (isViewer) {
+        // Ocultar formulario de ingreso
+        const formContainer = document.querySelector('.form-container');
+        if (formContainer) {
+            formContainer.style.display = 'none';
+            const msg = document.createElement('div');
+            msg.className = 'dashboard-card';
+            msg.style.background = '#fff3cd';
+            msg.style.color = '#856404';
+            msg.style.padding = '15px';
+            msg.style.marginBottom = '20px';
+            msg.innerHTML = '<b>Modo Lectura:</b> No tienes permisos para registrar o editar movimientos.';
+            formContainer.parentNode.insertBefore(msg, formContainer);
+        }
+        // Ocultar botón de limpiar todo
+        if (btnLimpiarTodo) btnLimpiarTodo.style.display = 'none';
+    }
+}
+
+// --- CRUD LOGIC ---
+async function cargarDesdeBD() {
+    try {
+        // Fetch movements and join with vehiculos to get the placa
         const { data, error } = await supabaseClient
-            .from('registros')
-            .select('*')
+            .from('movimientos')
+            .select('*, vehiculos(placa), buques(nombre)')
             .order('fecha_ingreso', { ascending: false });
 
         if (error) throw error;
 
-        registros = data || [];
-        // También cargar preferencia local del buque si existe
-        buqueNombreInput.value = localStorage.getItem('buqueNombre') || '';
-        if (registros.length > 0 && registros[0].buque) {
-            // Opcional: tomar el buque del último registro si es más reciente
-        }
+        // Flatten data for the UI
+        registros = (data || []).map(r => ({
+            ...r,
+            placa: r.vehiculos ? r.vehiculos.placa : 'N/A',
+            buque_nombre: r.buques ? r.buques.nombre : ''
+        }));
+
         actualizarVistaCompleta();
     } catch (error) {
-        console.error('Error cargando registros:', error);
-        alert('Error al cargar datos: ' + error.message);
+        console.error('Error cargando datos:', error);
     }
 }
 
+async function manejarEnvio(event) {
+    event.preventDefault();
+    if (currentRole === 'viewer') return alert("No tienes permisos para esta acción.");
+
+    const editIndex = editIndexInput.value;
+    let fotoBase64 = null;
+
+    if (fotoRegistroInput.files.length > 0) {
+        fotoBase64 = await obtenerBase64DeImagen(fotoRegistroInput.files[0]);
+    } else if (editIndex !== "") {
+        fotoBase64 = registros[editIndex].foto_base64;
+    }
+
+    try {
+        // 1. Manejo de Vehículo (Lookup/Insert by Placa)
+        let vehiculoId = null;
+        const placaRaw = form.placa.value.toUpperCase();
+
+        const { data: vehData } = await supabaseClient
+            .from('vehiculos')
+            .select('id')
+            .eq('placa', placaRaw)
+            .limit(1);
+
+        if (vehData && vehData.length > 0) {
+            vehiculoId = vehData[0].id;
+        } else {
+            const { data: newVeh, error: vehErr } = await supabaseClient
+                .from('vehiculos')
+                .insert([{ placa: placaRaw }])
+                .select();
+            if (vehErr) throw vehErr;
+            if (newVeh) vehiculoId = newVeh[0].id;
+        }
+
+        // 2. Manejo de Buque
+        let buqueId = null;
+        if (buqueNombreInput.value) {
+            const { data: buquesData } = await supabaseClient.from('buques').select('id').eq('nombre', buqueNombreInput.value).limit(1);
+            if (buquesData && buquesData.length > 0) {
+                buqueId = buquesData[0].id;
+            } else {
+                const { data: newBuque, error: buqErr } = await supabaseClient.from('buques').insert([{ nombre: buqueNombreInput.value }]).select();
+                if (buqErr) throw buqErr;
+                if (newBuque) buqueId = newBuque[0].id;
+            }
+        }
+
+        const registroData = {
+            vehiculo_id: vehiculoId,
+            tipo_movimiento: form.tipo.value,
+            fecha_ingreso: form['fecha-ingreso'].value ? new Date(form['fecha-ingreso'].value).toISOString() : null,
+            fecha_salida: form['fecha-salida'].value ? new Date(form['fecha-salida'].value).toISOString() : null,
+            foto_base64: fotoBase64,
+            observaciones: observacionesInput.value,
+            buque_id: buqueId
+        };
+
+        let opError;
+        if (editIndex !== "") {
+            const { error } = await supabaseClient.from('movimientos').update(registroData).eq('id', registros[editIndex].id);
+            opError = error;
+        } else {
+            const { error } = await supabaseClient.from('movimientos').insert([registroData]);
+            opError = error;
+        }
+
+        if (opError) throw opError;
+
+        cancelarEdicion();
+        await cargarDesdeBD();
+        alert("Guardado correctamente");
+    } catch (error) {
+        console.error(error);
+        alert("Error al guardar: " + error.message);
+    }
+}
+
+async function eliminarRegistro(index) {
+    if (currentRole !== 'admin') return alert("Solo los administradores pueden eliminar.");
+    if (confirm(`¿Eliminar el registro ${registros[index].placa}?`)) {
+        const { error } = await supabaseClient.from('movimientos').delete().eq('id', registros[index].id);
+        if (!error) await cargarDesdeBD();
+        else alert("Error al eliminar: " + error.message);
+    }
+}
+
+
+// --- UTILS ---
 const obtenerBase64DeImagen = file => new Promise((resolve, reject) => {
-    if (!file) return resolve(null);
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = () => resolve(reader.result);
     reader.onerror = error => reject(error);
 });
 
-async function manejarEnvio(event) {
-    event.preventDefault();
-    btnGuardar.disabled = true;
-    btnGuardar.textContent = 'Guardando...';
-
-    const editIndex = editIndexInput.value;
-    let fotoBase64 = null;
-
-    try {
-        if (fotoRegistroInput.files.length > 0) {
-            fotoBase64 = await obtenerBase64DeImagen(fotoRegistroInput.files[0]);
-        } else if (editIndex !== "") {
-            fotoBase64 = registros[editIndex].foto_base64;
-        }
-
-        const registroData = {
-            placa: form.placa.value.toUpperCase(),
-            tipo: form.tipo.value,
-            fecha_ingreso: form['fecha-ingreso'].value ? new Date(form['fecha-ingreso'].value).toISOString() : null,
-            fecha_salida: form['fecha-salida'].value ? new Date(form['fecha-salida'].value).toISOString() : null,
-            foto_base64: fotoBase64,
-            observaciones: observacionesInput.value,
-            buque: buqueNombreInput.value,
-            user_id: currentUser.id
-        };
-
-        if (editIndex !== "") {
-            // ACTUALIZAR
-            const idRegistro = registros[editIndex].id;
-            const { error } = await supabaseClient
-                .from('registros')
-                .update(registroData)
-                .eq('id', idRegistro);
-
-            if (error) throw error;
-
-        } else {
-            // CREAR
-            const { error } = await supabaseClient
-                .from('registros')
-                .insert([registroData]);
-
-            if (error) throw error;
-        }
-
-        // Recargar datos
-        localStorage.setItem('buqueNombre', buqueNombreInput.value);
-        cancelarEdicion();
-
-        alert('Guardado exitosamente en la nube!'); // Success feedback
-
-        await cargarDesdeSupabase();
-
-    } catch (error) {
-        console.error('Error al guardar:', error);
-        alert('Error al guardar: ' + error.message);
-    } finally {
-        btnGuardar.disabled = false;
-        btnGuardar.textContent = editIndex !== "" ? 'Actualizar' : 'Guardar Movimiento';
-    }
-}
-
-function editarRegistro(index) {
-    const registro = registros[index];
-    form.placa.value = registro.placa;
-    form.tipo.value = registro.tipo;
-    // Convertir fechas ISO a formato datetime-local para el input (YYYY-MM-DDTHH:mm)
-    form['fecha-ingreso'].value = registro.fecha_ingreso ? new Date(registro.fecha_ingreso).toISOString().slice(0, 16) : '';
-    form['fecha-salida'].value = registro.fecha_salida ? new Date(registro.fecha_salida).toISOString().slice(0, 16) : '';
-    observacionesInput.value = registro.observaciones || '';
-    editIndexInput.value = index;
-    btnGuardar.innerText = 'Actualizar';
-    btnCancelar.style.display = 'block';
-    window.scrollTo(0, 0);
-}
-
 function cancelarEdicion() {
     form.reset();
     editIndexInput.value = '';
     btnGuardar.innerText = 'Guardar Movimiento';
     btnCancelar.style.display = 'none';
-    fotoRegistroInput.value = null;
-    observacionesInput.value = '';
 }
 
-async function eliminarRegistro(index) {
-    if (confirm(`¿Eliminar el registro para la placa ${registros[index].placa}?`)) {
-        try {
-            const idRegistro = registros[index].id;
-            const { error } = await supabaseClient
-                .from('registros')
-                .delete()
-                .eq('id', idRegistro);
+function editarRegistro(index) {
+    if (currentRole !== 'admin') return alert("No tienes permisos para editar.");
+    const r = registros[index];
+    form.placa.value = r.placa;
+    form.tipo.value = r.tipo_movimiento;
+    form['fecha-ingreso'].value = r.fecha_ingreso ? new Date(r.fecha_ingreso).toISOString().slice(0, 16) : '';
+    form['fecha-salida'].value = r.fecha_salida ? new Date(r.fecha_salida).toISOString().slice(0, 16) : '';
+    observacionesInput.value = r.observaciones || '';
 
-            if (error) throw error;
-
-            await cargarDesdeSupabase();
-
-        } catch (error) {
-            console.error('Error al eliminar:', error);
-            alert('Error al eliminar: ' + error.message);
-        }
+    // Set Buque Name
+    if (buqueNombreInput) {
+        buqueNombreInput.value = r.buque_nombre || '';
     }
+
+    editIndexInput.value = index;
+    btnGuardar.innerText = 'Actualizar';
+    btnCancelar.style.display = 'inline-block';
+    window.scrollTo(0, 0);
 }
 
-async function limpiarTodo() {
-    if (confirm("ADVERTENCIA: ¿Estás seguro de borrar TODOS los registros de la base de datos?")) {
-        try {
-            // Nota: Delete sin where borra todo. RLS debe permitirlo.
-            const { error } = await supabaseClient
-                .from('registros')
-                .delete()
-                .neq('id', 0); // Hack para borrar todo si RLS permite
+// --- VISUALIZACIÓN ---
+function actualizarVistaCompleta() {
+    renderizarTabla();
+    renderizarGraficos();
+    actualizarResumen();
+}
 
-            if (error) throw error;
-
-            localStorage.removeItem('buqueNombre');
-            await cargarDesdeSupabase();
-        } catch (error) {
-            console.error('Error al limpiar todo:', error);
-            alert('Error: ' + error.message);
-        }
+function renderizarTabla() {
+    tablaBody.innerHTML = '';
+    if (registros.length === 0) {
+        tablaBody.innerHTML = '<tr><td colspan="8" style="text-align:center;">No hay registros.</td></tr>';
+        return;
     }
+    registros.forEach((r, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${r.placa}</td>
+            <td>${r.tipo_movimiento}</td>
+            <td>${new Date(r.fecha_ingreso).toLocaleString()}</td>
+            <td>${r.fecha_salida ? new Date(r.fecha_salida).toLocaleString() : '---'}</td>
+            <td><b>${calcularDuracion(r.fecha_ingreso, r.fecha_salida)}</b></td>
+            <td>${r.foto_base64 ? `<img src="${r.foto_base64}" class="image-preview" style="cursor:pointer">` : 'No hay'}</td>
+            <td>${r.observaciones || '---'}</td>
+            <td class="actions-cell">
+                ${currentRole === 'admin' ? `
+                    <button class="edit-btn" onclick="editarRegistro(${i})">Editar</button>
+                    <button class="delete-btn" onclick="eliminarRegistro(${i})">X</button>
+                ` : '---'}
+            </td>
+        `;
+        tablaBody.appendChild(tr);
+    });
 }
 
-function renderizarGrafico() {
-    const conteoTipos = registros.reduce((acc, reg) => { acc[reg.tipo] = (acc[reg.tipo] || 0) + 1; return acc; }, {});
-    const labels = Object.keys(conteoTipos);
-    const data = Object.values(conteoTipos);
+function calcularDuracion(inicio, fin) {
+    if (!inicio || !fin) return "En curso";
+    const diff = new Date(fin) - new Date(inicio);
+    if (diff < 0) return "Error";
+    const h = Math.floor(diff / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    return `${h}h ${m}m`;
+}
+
+function actualizarResumen() {
+    const ahora = new Date();
+    const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+
+    const vehiculosDentro = registros.filter(r => !r.fecha_salida).length;
+    const movimientosHoy = registros.filter(r => new Date(r.fecha_ingreso) >= inicioHoy).length;
+
+    const conteo = registros.reduce((acc, reg) => {
+        acc[reg.tipo_movimiento] = (acc[reg.tipo_movimiento] || 0) + 1;
+        return acc;
+    }, {});
+
+    const movimientoFrecuente = Object.keys(conteo).length > 0
+        ? Object.keys(conteo).reduce((a, b) => conteo[a] > conteo[b] ? a : b)
+        : "N/A";
+
+    document.getElementById('card-vehiculos-dentro').innerText = vehiculosDentro;
+    document.getElementById('card-movimientos-hoy').innerText = movimientosHoy;
+    document.getElementById('card-movimiento-frecuente').innerText = movimientoFrecuente;
+}
+
+function renderizarGraficos() {
+    // 1. Pie Chart
+    const conteo = registros.reduce((acc, r) => { acc[r.tipo_movimiento] = (acc[r.tipo_movimiento] || 0) + 1; return acc; }, {});
     if (myPieChart) myPieChart.destroy();
-    if (labels.length > 0) {
-        myPieChart = new Chart(pieChartCanvas, {
-            type: 'pie',
-            data: {
-                labels: labels,
-                datasets: [{
-                    data: data,
-                    backgroundColor: ['#ff6384', '#36a2eb', '#ffce56', '#4bc0c0', '#9966ff', '#ff9f40', '#c9cbcf', '#73b764'],
-                }]
-            },
-            options: {
-                animation: false,
-                responsive: true,
-                plugins: {
-                    legend: { position: 'top' },
-                    title: { display: true, text: 'Distribución de Movimientos' },
-                    datalabels: {
-                        formatter: (value, ctx) => {
-                            const total = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
-                            const percentage = ((value / total) * 100).toFixed(1) + '%';
-                            return `${value} (${percentage})`;
-                        },
-                        color: '#fff',
-                        font: { weight: 'bold' }
-                    }
-                }
-            },
-            plugins: [ChartDataLabels]
-        });
-    }
+    myPieChart = new Chart(pieChartCanvas, {
+        type: 'pie',
+        data: {
+            labels: Object.keys(conteo),
+            datasets: [{ data: Object.values(conteo), backgroundColor: ['#ff6384', '#36a2eb', '#ffce56', '#4bc0c0'] }]
+        },
+        options: { plugins: { title: { display: true, text: 'Distribución' } } }
+    });
+
+    // 2. Bar Chart
+    const duraciones = {}; const counts = {};
+    registros.forEach(r => {
+        if (r.fecha_ingreso && r.fecha_salida) {
+            const mins = (new Date(r.fecha_salida) - new Date(r.fecha_ingreso)) / 60000;
+            duraciones[r.tipo_movimiento] = (duraciones[r.tipo_movimiento] || 0) + mins;
+            counts[r.tipo_movimiento] = (counts[r.tipo_movimiento] || 0) + 1;
+        }
+    });
+    const promedios = Object.keys(duraciones).map(t => (duraciones[t] / counts[t]).toFixed(0));
+    if (myBarChart) myBarChart.destroy();
+    myBarChart = new Chart(barChartCanvas, {
+        type: 'bar',
+        data: { labels: Object.keys(duraciones), datasets: [{ label: 'Minutos Promedio', data: promedios, backgroundColor: '#36a2eb' }] }
+    });
 }
 
-// --- INICIO: FUNCIÓN DE EXPORTAR A PDF CON FOTOS EN LA TABLA ---
-function exportarAPDF() {
-    const element = document.getElementById('content-to-export');
-    const buque = buqueNombreInput.value;
+// --- PDF & LOGOUT ---
+async function exportarAPDF() {
+    const el = document.getElementById('content-to-export');
+    const opt = { margin: 10, filename: 'reporte.pdf', html2canvas: { scale: 2 }, jsPDF: { orientation: 'landscape' } };
+    html2pdf().from(el).set(opt).save();
+}
 
-    const elementToPrint = element.cloneNode(true);
-
-    // 1. Preparar la tabla
-    const tableContainer = elementToPrint.querySelector('.table-scroll-container');
-    if (tableContainer) {
-        tableContainer.style.maxHeight = 'none';
-        tableContainer.style.overflowY = 'visible';
-        const table = tableContainer.querySelector('table');
-        // Eliminar solo la columna de "Acciones" (índice 7)
-        table.querySelectorAll('tr').forEach(row => {
-            row.deleteCell(7);
-        });
-        // Ajustar el tamaño de la fuente para un mejor balance
-        table.style.fontSize = '12px';
-        table.querySelectorAll('th, td').forEach(cell => cell.style.padding = '5px');
-    }
-
-    // 2. Preparar el gráfico
-    if (myPieChart && myPieChart.canvas) {
-        const pieChartImg = document.createElement('img');
-        pieChartImg.src = myPieChart.toBase64Image();
-        pieChartImg.style.maxWidth = '450px';
-        pieChartImg.style.display = 'block';
-        pieChartImg.style.margin = '20px auto';
-        elementToPrint.querySelector('#pie-chart').replaceWith(pieChartImg);
-    }
-
-    // 3. Crear el encabezado
-    const header = document.createElement('div');
-    header.style.textAlign = 'center';
-    header.style.marginBottom = '20px';
-    header.innerHTML = `<h1>WSS Insurance GPS</h1><h2>Reporte del Buque: ${buque || 'No especificado'}</h2>`;
-
-    const containerToPrint = document.createElement('div');
-    containerToPrint.appendChild(header);
-    containerToPrint.appendChild(elementToPrint);
-
-    // 4. Configurar y generar PDF
-    const opt = {
-        margin: 10,
-        filename: `Reporte_${buque.replace(/\s/g, '_') || 'Flota'}.pdf`,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, letterRendering: true },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+if (btnLogout) {
+    btnLogout.onclick = async () => {
+        await supabaseClient.auth.signOut();
+        window.location.href = 'login.html';
     };
-
-    html2pdf().from(containerToPrint).set(opt).save();
 }
-// --- FIN: FUNCIÓN DE EXPORTAR A PDF ---
 
-// --- EVENT LISTENERS ---
-document.addEventListener('DOMContentLoaded', initDashboard);
-form.addEventListener('submit', manejarEnvio);
-btnCancelar.addEventListener('click', cancelarEdicion);
-btnExportarPdf.addEventListener('click', exportarAPDF);
-// buqueNombreInput.addEventListener('input', guardarEnLocalStorage); // Ya no se guarda en local live, solo al enviar
-btnLimpiarTodo.addEventListener('click', limpiarTodo);
+
+// --- EVENTS ---
+document.addEventListener('DOMContentLoaded', init);
+if (form) form.addEventListener('submit', manejarEnvio);
+if (btnCancelar) btnCancelar.onclick = cancelarEdicion;
+if (btnExportarPdf) btnExportarPdf.onclick = exportarAPDF;
+
+if (btnLimpiarTodo) {
+    btnLimpiarTodo.onclick = async () => {
+        if (currentRole !== 'admin') return alert("Solo los administradores pueden realizar esta acción.");
+        if (confirm("¿ESTÁS COMPLETAMENTE SEGURO? Se borrarán todos los movimientos de la base de datos.")) {
+            try {
+                const { error } = await supabaseClient.from('movimientos').delete().neq('id', 0);
+                if (error) throw error;
+                await cargarDesdeBD();
+                alert("Base de datos de movimientos limpiada.");
+            } catch (err) {
+                alert("Error al limpiar: " + err.message);
+            }
+        }
+    };
+}
+
+// Modal Logic
+const modal = document.getElementById("image-modal");
+const modalImg = document.getElementById("img-expanded");
+document.getElementById('registros-tabla').addEventListener('click', e => {
+    if (e.target.classList.contains('image-preview')) {
+        modal.style.display = "block";
+        modalImg.src = e.target.src;
+    }
+});
+document.querySelector('.close').onclick = () => modal.style.display = "none";
+window.onclick = e => { if (e.target == modal) modal.style.display = "none"; };
