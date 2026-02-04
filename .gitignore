@@ -1,0 +1,15 @@
+# Logs
+*.log
+debug_input.txt
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# VS Code
+.vscode/
+
+# Testing/Temp
+test_payload.json
+codigo.txt
+debug_backend.log

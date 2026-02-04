@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WSS GPS - Código</title>
+    <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>WSS GPS</h1>
+        <div id="map"></div>
+        <div id="controls">
+            <!-- Aquí irán los controles -->
+        </div>
+    </div>
+    
+    <!-- Scripts -->
+    <script src="assets/database.js"></script>
+    <script src="js/config.js"></script>
+    <script>
+        // Verificar si el servidor está funcionando
+        window.addEventListener('load', () => {
+            fetch('http://localhost:3000/test')
+                .then(response => response.json())
+                .then(data => {
+                    console.log('Servidor conectado:', data);
+                })
+                .catch(error => {
+                    console.error('Error de conexión:', error);
+                });
+        });
+    </script>
+</body>
+</html>
