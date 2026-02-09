@@ -28,4 +28,16 @@ class VehiculoController extends Controller
             'movimientos' => $vehiculo->movimientos()->with('buque')->orderBy('fecha_ingreso', 'desc')->get()
         ]);
     }
+
+    public function update(Request $request, Vehiculo $vehiculo)
+    {
+        $validated = $request->validate([
+            'placa' => 'required|string|max:255|unique:vehiculos,placa,' . $vehiculo->id,
+            'estado' => 'required|string|in:activo,inactivo,mantenimiento',
+        ]);
+
+        $vehiculo->update($validated);
+
+        return redirect()->back()->with('success', 'Vehículo actualizado correctamente');
+    }
 }

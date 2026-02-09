@@ -12,6 +12,8 @@ const props = defineProps({
 
 const emit = defineEmits(['toggleSettings']);
 const showingNavigationDropdown = ref(false);
+const showingConfigMenu = ref(false);
+const showingBuquesMenu = ref(false);
 </script>
 
 <template>
@@ -42,31 +44,79 @@ const showingNavigationDropdown = ref(false);
                     Vehículos
                 </NavLink>
                 
-                <NavLink :href="route('buques.index')" :active="route().current('buques.*')" class="flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10l-4-4m4 4l4-4" />
-                    </svg>
-                    Motonaves
-                </NavLink>
+                <!-- Motonaves Dropdown -->
+                <div class="space-y-1">
+                    <button @click="showingBuquesMenu = !showingBuquesMenu" 
+                        class="flex items-center justify-between w-full px-3 py-2 rounded-xl text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-all duration-200 group"
+                        :class="{ 'bg-blue-50 text-blue-600': route().current('buques.*') || showingBuquesMenu }">
+                        <div class="flex items-center gap-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10l-4-4m4 4l4-4" />
+                            </svg>
+                            <span class="font-medium">Motonaves</span>
+                        </div>
+                        <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': showingBuquesMenu }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
 
-                <!-- PDF Report -->
-                <a :href="route('reportes.pdf')" class="flex items-center gap-3 px-3 py-2 rounded-xl text-gray-500 hover:bg-gray-50 hover:text-indigo-600 transition-all duration-200 group">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 group-hover:text-indigo-600 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                    </svg>
-                    PDF
-                </a>
+                    <!-- Submenu -->
+                    <div v-show="showingBuquesMenu" class="pl-4 space-y-1 overflow-hidden transition-all duration-300">
+                        <Link :href="route('buques.index')" 
+                            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            :class="route().current('buques.index') ? 'bg-blue-100 text-blue-700 font-semibold' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-50'">
+                            <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                            Activas
+                        </Link>
+                        <Link :href="route('buques.history')" 
+                            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            :class="route().current('buques.history') ? 'bg-blue-100 text-blue-700 font-semibold' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-50'">
+                            <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+                            Finalizadas
+                        </Link>
+                    </div>
+                </div>
 
-                <!-- Admin Settings Link -->
-                <button v-if="$page.props.auth.user.role === 'admin'" 
-                        @click="emit('toggleSettings')" 
-                        class="flex items-center gap-3 w-full px-3 py-2 rounded-xl text-gray-500 hover:bg-indigo-50 hover:text-indigo-600 transition-all duration-200">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    Configuración
-                </button>
+
+
+                <!-- Configuración Menu (Admin Only) -->
+                <div v-if="$page.props.auth.user.role === 'admin'" class="space-y-1">
+                    <button @click="showingConfigMenu = !showingConfigMenu" 
+                        class="flex items-center justify-between w-full px-3 py-2 rounded-xl text-gray-500 hover:bg-indigo-50 hover:text-indigo-600 transition-all duration-200 group"
+                        :class="{ 'bg-indigo-50 text-indigo-600': route().current('users.*') || showingConfigMenu }">
+                        <div class="flex items-center gap-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                            <span class="font-medium">Configuración</span>
+                        </div>
+                        <svg class="w-4 h-4 transition-transform duration-200" :class="{ 'rotate-180': showingConfigMenu }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+
+                    <!-- Submenu -->
+                    <div v-show="showingConfigMenu" class="pl-4 space-y-1 overflow-hidden transition-all duration-300">
+                        <Link :href="route('users.index')" 
+                            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            :class="route().current('users.*') ? 'bg-indigo-100 text-indigo-700 font-semibold' : 'text-gray-500 hover:text-indigo-600 hover:bg-gray-50'">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            Gestión de Usuarios
+                        </Link>
+                        
+                        <Link :href="route('tipos.index')" 
+                            class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all duration-200"
+                            :class="route().current('tipos.*') ? 'bg-indigo-100 text-indigo-700 font-semibold' : 'text-gray-500 hover:text-indigo-600 hover:bg-gray-50'">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                            </svg>
+                            Tipos de Operación
+                        </Link>
+                    </div>
+                </div>
             </nav>
 
             <div class="p-4 border-t border-gray-100">

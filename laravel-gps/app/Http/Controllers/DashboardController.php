@@ -50,11 +50,15 @@ class DashboardController extends Controller
 
         $tiposMovimiento = TipoMovimiento::all();
 
+        // Get unique buque names for autocomplete
+        $buques = Buque::distinct()->orderBy('nombre')->pluck('nombre');
+
         return Inertia::render('Dashboard', [
             'movimientos' => $movimientos,
             'performanceData' => $performanceData,
             'operationsDistribution' => $operationsDistribution,
-            'tiposMovimiento' => $tiposMovimiento
+            'tiposMovimiento' => $tiposMovimiento,
+            'buques' => $buques // Pass buques list
         ]);
     }
 
@@ -62,7 +66,7 @@ class DashboardController extends Controller
     {
         $validated = $request->validate([
             'placa' => 'required|string',
-            'bodega' => 'required|string',
+            'bodega' => 'nullable|string', // Changed to nullable
             'tipo_movimiento' => 'required|string',
             'fecha_ingreso' => 'required|date',
             'fecha_salida' => 'nullable|date',
@@ -71,7 +75,7 @@ class DashboardController extends Controller
             'foto_base64' => 'nullable|string',
         ]);
 
-        \Log::info('Tentativa de guardado:', $validated);
+        Log::info('Tentativa de guardado:', $validated);
 
         try {
             // Manejo de Vehículo
@@ -79,7 +83,7 @@ class DashboardController extends Controller
                 ['placa' => strtoupper(trim($validated['placa']))],
                 ['estado' => 'activo']
             );
-            \Log::info('Vehiculo ID: ' . $vehiculo->id);
+            Log::info('Vehiculo ID: ' . $vehiculo->id);
 
             // Manejo de Buque
             $buqueId = null;
@@ -88,7 +92,7 @@ class DashboardController extends Controller
                     ['nombre' => strtoupper(trim($validated['buque_nombre']))]
                 );
                 $buqueId = $buque->id;
-                \Log::info('Buque ID: ' . $buqueId);
+                Log::info('Buque ID: ' . $buqueId);
             }
 
             $movimiento = Movimiento::create([
@@ -101,20 +105,24 @@ class DashboardController extends Controller
                 'foto_base64' => $validated['foto_base64'],
                 'observaciones' => trim($validated['observaciones']),
             ]);
-            \Log::info('Movimiento creado ID: ' . $movimiento->id);
+            Log::info('Movimiento creado ID: ' . $movimiento->id);
 
             return redirect()->back()->with('success', 'Movimiento registrado correctamente');
         } catch (\Exception $e) {
-            \Log::error('Error al guardar movimiento: ' . $e->getMessage());
+            Log::error('Error al guardar movimiento: ' . $e->getMessage());
             return redirect()->back()->with('error', 'Error al guardar: ' . $e->getMessage());
         }
     }
 
     public function update(Request $request, Movimiento $movimiento)
     {
+        if (!$request->user()->isAdmin()) {
+            return redirect()->back()->with('error', 'No tienes permisos para realizar esta acción.');
+        }
+
         $validated = $request->validate([
             'placa' => 'required|string',
-            'bodega' => 'required|string',
+            'bodega' => 'nullable|string', // Changed to nullable
             'tipo_movimiento' => 'required|string',
             'fecha_ingreso' => 'required|date',
             'fecha_salida' => 'nullable|date',
@@ -123,7 +131,7 @@ class DashboardController extends Controller
             'foto_base64' => 'nullable|string',
         ]);
 
-        \Log::info('Tentativa de actualización ID ' . $movimiento->id, $validated);
+        Log::info('Tentativa de actualización ID ' . $movimiento->id, $validated);
 
         try {
             // Actualizar Vehículo si cambió
@@ -154,19 +162,27 @@ class DashboardController extends Controller
 
             return redirect()->back()->with('success', 'Movimiento actualizado correctamente');
         } catch (\Exception $e) {
-            \Log::error('Error al actualizar movimiento: ' . $e->getMessage());
+            Log::error('Error al actualizar movimiento: ' . $e->getMessage());
             return redirect()->back()->with('error', 'Error al actualizar: ' . $e->getMessage());
         }
     }
 
-    public function destroy(Movimiento $movimiento)
+    public function destroy(Request $request, Movimiento $movimiento)
     {
+        if (!$request->user()->isAdmin()) {
+            return redirect()->back()->with('error', 'No tienes permisos para realizar esta acción.');
+        }
+
         $movimiento->delete();
         return redirect()->back()->with('success', 'Movimiento eliminado correctamente');
     }
 
-    public function clearAll()
+    public function clearAll(Request $request)
     {
+        if (!$request->user()->isAdmin()) {
+            return redirect()->back()->with('error', 'No tienes permisos para realizar esta acción.');
+        }
+
         Movimiento::truncate();
         return redirect()->back()->with('success', 'Todos los movimientos han sido eliminados');
     }

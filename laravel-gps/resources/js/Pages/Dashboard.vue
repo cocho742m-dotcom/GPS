@@ -8,7 +8,8 @@ const props = defineProps({
     movimientos: Array,
     performanceData: Array,
     operationsDistribution: Array,
-    tiposMovimiento: Array
+    tiposMovimiento: Array,
+    buques: Array // New prop for autocomplete
 });
 
 // Form state
@@ -323,9 +324,15 @@ onMounted(() => {
                         <div>
                             <h2 class="text-2xl font-black text-gray-800">{{ isEditing ? 'Actualizar Movimiento' : 'Ingreso de Vehículo' }}</h2>
                             <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">Formulario de Registro</p>
+                            <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">Formulario de Registro</p>
                         </div>
-                        <input v-model="buqueNombreGlobal" type="text" placeholder="Nombre del Buque (Opcional)" 
-                               class="p-4 bg-gray-50 border-none rounded-2xl text-sm w-full md:w-64 focus:ring-2 focus:ring-indigo-500 font-bold placeholder-gray-300">
+                        <div class="relative w-full md:w-64">
+                             <input v-model="buqueNombreGlobal" type="text" list="buques-list" placeholder="Nombre del Buque (Opcional)" 
+                                   class="p-4 bg-gray-50 border-none rounded-2xl text-sm w-full focus:ring-2 focus:ring-indigo-500 font-bold placeholder-gray-300">
+                             <datalist id="buques-list">
+                                 <option v-for="buque in props.buques" :key="buque" :value="buque"></option>
+                             </datalist>
+                        </div>
                     </div>
 
                     <!-- Enhanced Error Messages -->
@@ -358,8 +365,8 @@ onMounted(() => {
                                        class="w-full p-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500 font-black text-gray-700 placeholder-gray-300 transition-all uppercase">
                             </div>
                             <div>
-                                <label class="text-xs font-black text-gray-400 uppercase ml-1 block mb-2">Bodega <span class="text-red-500">*</span></label>
-                                <select v-model="form.bodega" required 
+                                <label class="text-xs font-black text-gray-400 uppercase ml-1 block mb-2">Bodega <span class="text-gray-300 text-[10px]">(Opcional)</span></label>
+                                <select v-model="form.bodega" 
                                         class="w-full p-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500 font-black text-gray-600">
                                     <option value="">Seleccione Bodega...</option>
                                     <option v-for="n in 5" :key="n" :value="'B'+n">Bodega B{{n}}</option>
@@ -492,10 +499,12 @@ onMounted(() => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-50">
-                                <tr v-for="mov in filteredMovimientos" :key="mov.id" class="group transition-all hover:bg-gray-50/50">
+                                <tr v-for="mov in filteredMovimientos" :key="mov.id" 
+                                    @click="editMovement(mov)"
+                                    class="group transition-all hover:bg-gray-50 cursor-pointer">
                                     <td class="py-5 px-2">
                                         <div class="flex items-center gap-3">
-                                            <div @click="openImage(mov.foto_base64)" 
+                                            <div @click.stop="openImage(mov.foto_base64)" 
                                                  :class="['w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center text-gray-400 overflow-hidden transition-all', 
                                                           mov.foto_base64 ? 'cursor-zoom-in hover:scale-110 active:scale-95 shadow-sm' : '']">
                                                 <img v-if="mov.foto_base64" :src="mov.foto_base64" class="w-full h-full object-cover">
@@ -520,8 +529,8 @@ onMounted(() => {
                                     </td>
                                     <td class="py-5 px-2 text-right">
                                         <div class="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button @click="editMovement(mov)" class="p-2 text-yellow-500 hover:bg-yellow-50 rounded-lg"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
-                                            <button @click="deleteMovement(mov.id)" class="p-2 text-red-400 hover:bg-red-50 rounded-lg"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                                            <button @click.stop="editMovement(mov)" class="p-2 text-yellow-500 hover:bg-yellow-50 rounded-lg"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
+                                            <button @click.stop="deleteMovement(mov.id)" class="p-2 text-red-400 hover:bg-red-50 rounded-lg"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
                                         </div>
                                     </td>
                                 </tr>
